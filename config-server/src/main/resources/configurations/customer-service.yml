@@ -1,0 +1,14 @@
+server:
+  port: 8090
+
+spring:
+  data:
+    mongodb:
+      uri: mongodb://${MONGO_USER:admin}:${MONGO_PASSWORD:admin}@${MONGO_HOST:localhost}:27017/${MONGO_DB:customer_db}?authSource=admin
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+
