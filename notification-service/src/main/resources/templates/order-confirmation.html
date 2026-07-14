@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Order Confirmation</title>
+</head>
+<body>
+    <h2>Dear <span th:text="${customerName}">Customer</span>,</h2>
+    <p>Thank you for your order!</p>
+    <p>Your order reference is: <strong><span th:text="${orderReference}">REF</span></strong></p>
+    <p>Total amount: <strong><span th:text="${totalAmount}">0.00</span></strong></p>
+    <br>
+    <h3>Products:</h3>
+    <ul>
+        <li th:each="product : ${products}">
+            <span th:text="${product.name()}">Product</span> - 
+            <span th:text="${product.quantity()}">1</span> x 
+            <span th:text="${product.price()}">0.00</span>
+        </li>
+    </ul>
+    <br>
+    <p>Best regards,<br>E-Commerce Team</p>
+</body>
+</html>

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Payment Confirmation</title>
+</head>
+<body>
+    <h2>Dear <span th:text="${customerName}">Customer</span>,</h2>
+    <p>Your payment has been successfully processed!</p>
+    <p>Order reference: <strong><span th:text="${orderReference}">REF</span></strong></p>
+    <p>Amount paid: <strong><span th:text="${amount}">0.00</span></strong></p>
+    <br>
+    <p>Best regards,<br>E-Commerce Team</p>
+</body>
+</html>

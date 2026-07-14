@@ -1,0 +1,35 @@
+server:
+  port: 8040
+
+spring:
+  data:
+    mongodb:
+      uri: mongodb://${MONGO_USER:admin}:${MONGO_PASSWORD:admin}@${MONGO_HOST:localhost}:27017/${MONGO_DB:notification}?authSource=admin
+  kafka:
+    bootstrap-servers: ${KAFKA_BROKER:localhost:9092}
+    topic:
+      payment: payment-topic
+      order: order-topic
+    consumer:
+      group-id: notificationGroup
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: '*'
+        spring.json.type.mapping: orderConfirmation:com.lbedv.notification.dto.order.OrderConfirmation, paymentConfirmation:com.lbedv.notification.dto.payment.PaymentConfirmation
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: 1025
+    username: ${MAIL_USERNAME:admin}
+    password: ${MAIL_PASSWORD:admin}
+    properties:
+      mail:
+        smtp:
+          trust: "*"
+        auth: true
+        starttls:
+          enabled: true
+        connectiontimeout: 5000
+        timeout: 3000
+        writetimeout: 5000
