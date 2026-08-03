@@ -1,7 +1,7 @@
 services:
   postgres:
     container_name: postgres
-    image: postgres:16-alpine
+    image: postgres:${POSTGRES_VERSION:-16-alpine}
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin}
@@ -20,7 +20,7 @@ services:
 
   mongodb:
     container_name: mongodb
-    image: mongo:7.0
+    image: mongo:${MONGO_VERSION:-7.0}
     ports:
       - "27017:27017"
     volumes:
@@ -38,7 +38,7 @@ services:
 
   kafka:
     container_name: kafka
-    image: confluentinc/cp-kafka:7.9.0
+    image: confluentinc/cp-kafka:${KAFKA_VERSION:-7.9.0}
     ports:
       - "9092:9092"
     environment:
@@ -63,9 +63,9 @@ services:
 
   kafka-ui:
     container_name: kafka-ui
-    image: ghcr.io/kafbat/kafka-ui:v1.0.0
+    image: ghcr.io/kafbat/kafka-ui:${KAFKA_UI_VERSION:-v1.0.0}
     ports:
-      - "8085:8080"
+      - "${KAFKA_UI_PORT:-8085}:8080"
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
@@ -76,14 +76,14 @@ services:
 
   zipkin:
     container_name: zipkin
-    image: openzipkin/zipkin:3
+    image: openzipkin/zipkin:${ZIPKIN_VERSION:-3}
     ports:
-      - "9411:9411"
+      - "${ZIPKIN_PORT:-9411}:9411"
     restart: unless-stopped
 
   postgres-keycloak:
     container_name: postgres-keycloak
-    image: postgres:16-alpine
+    image: postgres:${POSTGRES_VERSION:-16-alpine}
     environment:
       POSTGRES_DB: keycloak
       POSTGRES_USER: ${KEYCLOAK_DB_USER:-keycloak}
@@ -99,9 +99,9 @@ services:
 
   keycloak:
     container_name: keycloak
-    image: quay.io/keycloak/keycloak:24.0.2
+    image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION:-24.0.2}
     ports:
-      - "8180:8080"
+      - "${KEYCLOAK_PORT:-8180}:8080"
     environment:
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
@@ -121,10 +121,170 @@ services:
 
   maildev:
     container_name: maildev
-    image: maildev/maildev:2.1.0
+    image: maildev/maildev:${MAILDEV_VERSION:-2.1.0}
     ports:
-      - "1080:1080"
-      - "1025:1025"
+      - "${MAILDEV_UI_PORT:-1080}:1080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -O - http://127.0.0.1:1080/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  config-server:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: config-server
+    container_name: config-server
+    environment:
+      - ZIPKIN_TRACING_ENDPOINT=http://zipkin:9411/api/v2/spans
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8888/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  discovery-service:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: discovery-service
+    container_name: discovery-service
+    ports:
+      - "${EUREKA_PORT:-8761}:8761"
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - ZIPKIN_TRACING_ENDPOINT=http://zipkin:9411/api/v2/spans
+    depends_on:
+      config-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8761/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: api-gateway
+    container_name: api-gateway
+    ports:
+      - "${API_GATEWAY_PORT:-8222}:8222"
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - EUREKA_URI=http://discovery-service:8761/eureka/
+      - KEYCLOAK_ISSUER_URI=http://host.docker.internal:8180/realms/micro-services
+      - ZIPKIN_TRACING_ENDPOINT=http://zipkin:9411/api/v2/spans
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  customer-service:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: customer-service
+    container_name: customer-service
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - EUREKA_URI=http://discovery-service:8761/eureka/
+      - MONGO_HOST=mongodb
+      - ZIPKIN_TRACING_ENDPOINT=http://zipkin:9411/api/v2/spans
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  product-service:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: product-service
+    container_name: product-service
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - EUREKA_URI=http://discovery-service:8761/eureka/
+      - DB_HOST=postgres
+      - ZIPKIN_TRACING_ENDPOINT=http://zipkin:9411/api/v2/spans
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  order-service:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: order-service
+    container_name: order-service
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - EUREKA_URI=http://discovery-service:8761/eureka/
+      - DB_HOST=postgres
+      - KAFKA_BROKER=kafka:29092
+      - ZIPKIN_TRACING_ENDPOINT=http://zipkin:9411/api/v2/spans
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+  payment-service:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: payment-service
+    container_name: payment-service
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - EUREKA_URI=http://discovery-service:8761/eureka/
+      - DB_HOST=postgres
+      - KAFKA_BROKER=kafka:29092
+      - ZIPKIN_TRACING_ENDPOINT=http://zipkin:9411/api/v2/spans
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: notification-service
+    container_name: notification-service
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - EUREKA_URI=http://discovery-service:8761/eureka/
+      - MONGO_HOST=mongodb
+      - KAFKA_BROKER=kafka:29092
+      - MAIL_HOST=maildev
+      - ZIPKIN_TRACING_ENDPOINT=http://zipkin:9411/api/v2/spans
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
