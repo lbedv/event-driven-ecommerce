@@ -1,6 +1,16 @@
 server:
   port: 8222
 
+springdoc:
+  swagger-ui:
+    urls:
+      - name: product-service
+        url: /v3/api-docs/product-service
+      - name: customer-service
+        url: /v3/api-docs/customer-service
+      - name: order-service
+        url: /v3/api-docs/order-service
+
 spring:
   cloud:
     gateway:
@@ -12,15 +22,36 @@ spring:
               predicates:
                 - Path=/api/v1/products/**
 
+            - id: product-service-api-docs
+              uri: lb://PRODUCT-SERVICE
+              predicates:
+                - Path=/v3/api-docs/product-service
+              filters:
+                - RewritePath=/v3/api-docs/product-service, /v3/api-docs
+
             - id: customer-service
               uri: lb://CUSTOMER-SERVICE
               predicates:
                 - Path=/api/v1/customers/**
 
+            - id: customer-service-api-docs
+              uri: lb://CUSTOMER-SERVICE
+              predicates:
+                - Path=/v3/api-docs/customer-service
+              filters:
+                - RewritePath=/v3/api-docs/customer-service, /v3/api-docs
+
             - id: order-service
               uri: lb://ORDER-SERVICE
               predicates:
                 - Path=/api/v1/orders/**,/api/v1/order-lines/**
+
+            - id: order-service-api-docs
+              uri: lb://ORDER-SERVICE
+              predicates:
+                - Path=/v3/api-docs/order-service
+              filters:
+                - RewritePath=/v3/api-docs/order-service, /v3/api-docs
 
 management:
   endpoints:
