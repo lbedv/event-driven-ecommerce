@@ -6,8 +6,8 @@ ARG SERVICE_NAME
 
 # Copy the rest of the project and build
 COPY . .
-# Make sure the Maven wrapper is executable
-RUN chmod +x ./mvnw
+# Install bash for Maven 3.9+ compatibility and make wrapper executable
+RUN apk add --no-cache bash && chmod +x ./mvnw
 
 RUN --mount=type=cache,target=/root/.m2 ./mvnw clean package -pl ${SERVICE_NAME} -am -DskipTests
 
