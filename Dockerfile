@@ -2,13 +2,13 @@
 FROM eclipse-temurin:17-jdk-alpine AS builder
 WORKDIR /build
 
-# Copy the entire project
-COPY . .
-
-# Pass the service name as an argument
 ARG SERVICE_NAME
 
-# Build the specific module
+# Copy the rest of the project and build
+COPY . .
+# Make sure the Maven wrapper is executable
+RUN chmod +x ./mvnw
+
 RUN --mount=type=cache,target=/root/.m2 ./mvnw clean package -pl ${SERVICE_NAME} -am -DskipTests
 
 # Extract layers using Spring Boot's layertools
@@ -22,13 +22,14 @@ ARG SERVICE_NAME
 
 # Create a non-root user for better security
 RUN addgroup -S spring && adduser -S spring -G spring
-USER spring:spring
 
-# Copy extracted layers
-COPY --from=builder /build/${SERVICE_NAME}/target/dependencies/ ./
-COPY --from=builder /build/${SERVICE_NAME}/target/spring-boot-loader/ ./
-COPY --from=builder /build/${SERVICE_NAME}/target/snapshot-dependencies/ ./
-COPY --from=builder /build/${SERVICE_NAME}/target/application/ ./
+# Copy extracted layers with correct ownership
+COPY --chown=spring:spring --from=builder /build/${SERVICE_NAME}/target/dependencies/ ./
+COPY --chown=spring:spring --from=builder /build/${SERVICE_NAME}/target/spring-boot-loader/ ./
+COPY --chown=spring:spring --from=builder /build/${SERVICE_NAME}/target/snapshot-dependencies/ ./
+COPY --chown=spring:spring --from=builder /build/${SERVICE_NAME}/target/application/ ./
+
+USER spring:spring
 
 # Expose standard port
 EXPOSE 8080
